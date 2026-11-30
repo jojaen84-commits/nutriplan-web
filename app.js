@@ -10,6 +10,59 @@ if(!window.NUTRIPLAN_DATA){
 const DATA = window.NUTRIPLAN_DATA;
 const BASE_RECIPES = JSON.parse(JSON.stringify(DATA.recipes));
 
+ // Una selección puede tener su propio modo por hueco del menú sin duplicar el catálogo.
+ // Los identificadores virtuales guardan receta, hueco y modalidad en el estado existente.
+function recipeModeParts(id){
+  const m=typeof id==="string" && /^([A-Za-z0-9_-]+)~(desayuno|desayunoTrabajo|comida|postreFruta|merienda|cena|suplementacion|preview)~(joint|individual)$/.exec(id);
+  return m?{base:m[1],slot:m[2],mode:m[3]}:null;
+}
+function baseRecipeId(id){return recipeModeParts(id)?.base||id;}
+function modeRecipeId(id,slot,mode){return baseRecipeId(id)+"~"+slot+"~"+mode;}
+DATA.recipes=new Proxy(DATA.recipes,{
+  get(target,key,receiver){
+    const parts=recipeModeParts(key);
+    if(!parts)return Reflect.get(target,key,receiver);
+    const base=target[parts.base];
+    return base?{...base,id:key,base_recipe_id:parts.base,serving_mode_override:parts.mode,mix_mode:parts.mode}:undefined;
+  }
+});
+function canSelectJoint(r){
+  if(!r || !["P01","P02"].every(pid=>recipeAvailableFor(r,pid)))return false;
+  const base=DATA.recipes[baseRecipeId(r.id)];
+  if(isJointMixRecipe(base))return true; // conservar las recetas conjuntas ya validadas
+  if(r.hard_locked_food_ids?.length || ["P01","P02"].some(pid=>isRecipePortionLocked(r,pid)))return false;
+  const foods=pid=>(r.portions?.[pid]||[]).map(x=>x.food_id).sort();
+  const p1=foods("P01"),p2=foods("P02");
+  return p1.length>0 && JSON.stringify(p1)===JSON.stringify(p2);
+}
+function servingModeOptions(r){
+  const joint=isJointMixRecipe(r),allowed=canSelectJoint(r);
+  return '<option value="individual" '+(!joint?'selected':'')+'>Individual</option>'+
+    '<option value="joint" '+(joint?'selected':'')+(!allowed&&!joint?' disabled':'')+'>Conjunta</option>';
+}
+function setSlotServingMode(slot,pid,mode){
+  if(!menuSlotDefs.some(([key])=>key===slot)||!["P01","P02"].includes(pid)||!["joint","individual"].includes(mode))return false;
+  const menu=currentMenu(pid),other=currentMenu(pid==="P01"?"P02":"P01");
+  const rid=menu[slot],r=DATA.recipes[rid];
+  if(!r || (mode==="joint"&&!canSelectJoint(r)))return false;
+  const next=modeRecipeId(rid,slot,mode);
+  if(mode==="joint"){
+    if(other[slot] && baseRecipeId(other[slot])!==baseRecipeId(rid) &&
+        !confirm("Para cocinar conjuntamente, ambos deben tener esta receta. ¿Sustituir la receta de la otra persona en esta comida?"))return false;
+    other[slot]=next;
+  }else if(isJointMixRecipe(r)&&baseRecipeId(other[slot])===baseRecipeId(rid)){
+    other[slot]=next;
+  }
+  menu[slot]=next;
+  save();
+  return true;
+}
+function refreshServingModeViews(){
+  renderPlanner();renderWeek();renderCards();
+  if(document.getElementById("shoppingView").classList.contains("active"))renderShopping();
+}
+
+
 // Adapter: profile/training policy and mutable application state stay outside the engine.
 function nutritionEngineInput(dateKey=state.selectedDate){
   return {data:DATA,dateKey,
@@ -58,10 +111,10 @@ function cloneRecipeValue(value){
   return JSON.parse(JSON.stringify(value));
 }
 function localRecipeVariant(recipeId){
-  return Boolean(state?.recipeVariants?.[recipeId]);
+  return Boolean(state?.recipeVariants?.[baseRecipeId(recipeId)]);
 }
 function recipeCustomization(recipeId){
-  return state?.recipeEdits?.[recipeId] || null;
+  return state?.recipeEdits?.[baseRecipeId(recipeId)] || null;
 }
 function applyRecipeCustomizationToData(recipeId){
   if(state?.recipeVariants?.[recipeId]){
@@ -212,7 +265,7 @@ function deleteLocalRecipeVariant(recipeId){
   Object.keys(state.menusByDate||{}).forEach(date=>{
     const menus=ensureMenusForDate(date);
     ["P01","P02"].forEach(pid=>menuSlotDefs.forEach(([slot])=>{
-      if(menus[pid][slot]===recipeId)menus[pid][slot]="";
+      if(baseRecipeId(menus[pid][slot])===recipeId)menus[pid][slot]="";
     }));
   });
   Object.values(state.recipeAdjustments||{}).forEach(day=>{if(day?.[recipeId])delete day[recipeId];});
@@ -227,21 +280,24 @@ function isJointMixRecipe(recipeOrId){
 }
 
 function getRecipeAdjustment(recipeId,pid,dateKey=state.selectedDate){
+  recipeId=baseRecipeId(recipeId);
   return state.recipeAdjustments?.[dateKey]?.[recipeId]?.[pid] || {mode:"simple",targetKcal:null,pPct:null,cPct:null,fPct:null};
 }
 function setRecipeAdjustment(recipeId,pid,adj,dateKey=state.selectedDate){
+  recipeId=baseRecipeId(recipeId);
   if(!state.recipeAdjustments[dateKey]) state.recipeAdjustments[dateKey]={};
   if(!state.recipeAdjustments[dateKey][recipeId]) state.recipeAdjustments[dateKey][recipeId]={};
   state.recipeAdjustments[dateKey][recipeId][pid]=adj;
 }
 function clearRecipeAdjustment(recipeId,pid,dateKey=state.selectedDate){
+  recipeId=baseRecipeId(recipeId);
   if(state.recipeAdjustments?.[dateKey]?.[recipeId]){
     delete state.recipeAdjustments[dateKey][recipeId][pid];
     if(!Object.keys(state.recipeAdjustments[dateKey][recipeId]).length) delete state.recipeAdjustments[dateKey][recipeId];
     if(!Object.keys(state.recipeAdjustments[dateKey]).length) delete state.recipeAdjustments[dateKey];
   }
 }
-function recipeLocks(recipeId){return state.recipeLocks[recipeId]||[];}
+function recipeLocks(recipeId){return state.recipeLocks[baseRecipeId(recipeId)]||[];}
 function isHardLockedFood(recipeId,foodId){
   return nutritionEngineForDate(state.selectedDate).isHardLockedFood(recipeId,foodId);
 }
@@ -252,6 +308,7 @@ function isRecipePortionLocked(recipe,pid){
   return nutritionEngineForDate(state.selectedDate).isRecipePortionLocked(recipe,pid);
 }
 function toggleRecipeLock(recipeId,foodId,checked){
+  recipeId=baseRecipeId(recipeId);
   if(isHardLockedFood(recipeId,foodId)){
     const s=new Set(recipeLocks(recipeId));
     s.add(foodId);
@@ -877,6 +934,7 @@ if(!state.evaDeficit27MigrationV1){
 
 let activeType="TODAS";
 let activeRecipe=null;
+let activeMenuSlot=null,activeMenuDate=null;
 let activePerson="P01";
 let dailyMacroPerson="P01";
 let recipeEditMode=false;
@@ -955,7 +1013,7 @@ function syncProfilesFromSettings(dateKey=state.selectedDate){
   });
 }
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m]));}
-function recipeImgKey(id){return "nutriplan_img_"+id}
+function recipeImgKey(id){return "nutriplan_img_"+baseRecipeId(id)}
 function getRecipeImg(id){
   return localStorage.getItem(recipeImgKey(id))
     || (DATA.recipes[id] && DATA.recipes[id].image)
@@ -1442,7 +1500,7 @@ function renderPlanner(){
     const cells=["P01","P02"].map(pid=>{
       const menu=currentMenu(pid);
       const filtered=Object.values(DATA.recipes).filter(r=>
-        recipeAvailableFor(r,pid) && (r.type===wantedType || (Array.isArray(r.types)&&r.types.includes(wantedType)))
+        recipeAvailableFor(r,pid) && (r.type===wantedType || (Array.isArray(r.types)&&r.types.includes(wantedType)) || (r.id==="R048"&&wantedType==="CENA"))
       );
       const options=filtered.map(r=>`<option value="${r.id}">${escapeHtml(r.name)} · ${escapeHtml(r.code||r.id)}</option>`).join("");
       const rid=menu[key]||"";
@@ -1450,7 +1508,9 @@ function renderPlanner(){
         const sr=scaledRecipeSummary(DATA.recipes[rid],pid);
         return `<div class="small" style="margin-top:5px">
           ${fmt(sr.kcal)} kcal · <b>${escapeHtml(DATA.recipes[rid].code||rid)}</b>
-          · <button type="button" class="btn soft" style="padding:4px 7px;font-size:11px" onclick="openRecipe('${rid}')">Ver cantidades</button>
+          · <button type="button" class="btn soft" style="padding:4px 7px;font-size:11px" onclick="openRecipe('${rid}','${key}','${pid}')">Ver cantidades</button>
+          <label style="display:block;margin-top:6px">Modalidad <select aria-label="Modalidad de ${label}" data-serving-slot="${key}" data-serving-pid="${pid}">${servingModeOptions(DATA.recipes[rid])}</select></label>
+          ${!canSelectJoint(DATA.recipes[rid])&&!isJointMixRecipe(DATA.recipes[rid])?'<div class="small">Solo individual: raciones o ingredientes no compatibles con una mezcla.</div>':""}
         </div>`;
       })() : "";
       return `<div class="menu-person-cell">
@@ -1469,8 +1529,8 @@ function renderPlanner(){
     const pid=sel.dataset.pid,slot=sel.dataset.slot;
     const menu=ensureMenu(state.selectedDate,pid);
     const saved=menu[slot]||"";
-    const valid=[...sel.options].some(o=>o.value===saved);
-    sel.value=valid?saved:"";
+    const valid=[...sel.options].some(o=>o.value===baseRecipeId(saved));
+    sel.value=valid?baseRecipeId(saved):"";
     if(!valid && saved){
       menu[slot]="";
       save();
@@ -1480,7 +1540,11 @@ function renderPlanner(){
       const otherPid=pid==="P01"?"P02":"P01";
       const otherMenu=ensureMenu(state.selectedDate,otherPid);
       const previous=dayMenu[slot]||"";
-      const next=sel.value;
+      const selected=sel.value;
+      const otherSelected=otherMenu[slot]||"";
+      const next=selected===baseRecipeId(previous)?previous:
+        (selected&&selected===baseRecipeId(otherSelected)&&recipeModeParts(otherSelected)?.mode==="individual"?modeRecipeId(selected,slot,"individual"):
+        (selected==="R048"&&slot==="cena"?modeRecipeId(selected,slot,"individual"):selected));
       dayMenu[slot]=next;
 
       // Una receta de mezcla conjunta solo tiene sentido si ambos comen la
@@ -1500,6 +1564,13 @@ function renderPlanner(){
 
       save();
       renderPlanner();
+    };
+  });
+  el.querySelectorAll("select[data-serving-slot][data-serving-pid]").forEach(sel=>{
+    sel.onchange=()=>{
+      setSlotServingMode(sel.dataset.servingSlot,sel.dataset.servingPid,sel.value);
+      refreshServingModeViews();
+      if(activeRecipe)renderDetail();
     };
   });
   renderCoffeePanel();
@@ -2456,8 +2527,8 @@ function alignedIngredients(r){
   });
   return [...map.values()];
 }
-function openRecipe(id){
-  activeRecipe=id;activePerson=recipePreviewPerson(DATA.recipes[id]);recipeEditMode=false;recipeEditDraft=null;renderDetail();showView("detailView");
+function openRecipe(id,slot=null,pid=null){
+  activeRecipe=id;activeMenuSlot=slot;activeMenuDate=slot?state.selectedDate:null;activePerson=pid||recipePreviewPerson(DATA.recipes[id]);recipeEditMode=false;recipeEditDraft=null;renderDetail();showView("detailView");
 }
 window.openRecipe=openRecipe;
 
@@ -2589,8 +2660,8 @@ function bindRecipeEditor(){
   document.getElementById("saveRecipeEdit")?.addEventListener("click",()=>{
     try{
       syncRecipeEditDraftFromForm();
-      if(localRecipeVariant(activeRecipe))saveRecipeVariantCustomization(activeRecipe,recipeEditDraft.pid,recipeEditDraft,recipeEditDraft.applyOther);
-      else saveRecipeCustomization(activeRecipe,recipeEditDraft.pid,recipeEditDraft,recipeEditDraft.applyOther);
+      if(localRecipeVariant(activeRecipe))saveRecipeVariantCustomization(baseRecipeId(activeRecipe),recipeEditDraft.pid,recipeEditDraft,recipeEditDraft.applyOther);
+      else saveRecipeCustomization(baseRecipeId(activeRecipe),recipeEditDraft.pid,recipeEditDraft,recipeEditDraft.applyOther);
       recipeEditMode=false;recipeEditDraft=null;
       renderDetail();renderPlanner();renderWeek();renderCards();
       if(document.getElementById("shoppingView").classList.contains("active"))renderShopping();
@@ -2600,8 +2671,8 @@ function bindRecipeEditor(){
   document.getElementById("saveRecipeVariant")?.addEventListener("click",()=>{
     try{
       syncRecipeEditDraftFromForm();
-      const id=createRecipeVariantFromDraft(activeRecipe,recipeEditDraft.pid,recipeEditDraft,recipeEditDraft.applyOther);
-      activeRecipe=id;activePerson=recipePreviewPerson(DATA.recipes[id]);
+      const id=createRecipeVariantFromDraft(baseRecipeId(activeRecipe),recipeEditDraft.pid,recipeEditDraft,recipeEditDraft.applyOther);
+      activeMenuSlot=null;activeMenuDate=null;activeRecipe=id;activePerson=recipePreviewPerson(DATA.recipes[id]);
       recipeEditMode=false;recipeEditDraft=null;
       renderDetail();renderPlanner();renderWeek();renderCards();
       pwaToast("Variante creada.");
@@ -2626,7 +2697,15 @@ function recipeAdjustmentControls(r,pid){
 }
 
 function renderDetail(){
-  const r=DATA.recipes[activeRecipe], s=scaledRecipeSummary(r,activePerson), img=getRecipeImg(r.id);
+  if(activeMenuSlot){
+    const selected=activeMenuDate===state.selectedDate?currentMenu(activePerson)[activeMenuSlot]:null;
+    if(selected&&baseRecipeId(selected)===baseRecipeId(activeRecipe))activeRecipe=selected;
+    else{
+      activeRecipe=baseRecipeId(activeRecipe);activeMenuSlot=null;activeMenuDate=null;
+    }
+  }
+  const r=DATA.recipes[activeRecipe];if(!r)return;
+  const s=scaledRecipeSummary(r,activePerson), img=getRecipeImg(baseRecipeId(r.id));
   const rows=alignedIngredients(r);
   const who=escapeHtml(profileName(activePerson));
   document.getElementById("recipeDetail").innerHTML=`
@@ -2637,6 +2716,11 @@ function renderDetail(){
         <h1>${escapeHtml(r.name)} <span class="recipe-code">${escapeHtml(r.code||r.id)}</span></h1>
         <div class="person-tabs no-print">
           ${["P01","P02"].filter(pid=>recipeAvailableFor(r,pid)).map(pid=>`<button data-p="${pid}" class="${activePerson===pid?"active":""}">${escapeHtml(profileName(pid))}</button>`).join("")}
+        </div>
+        <div class="note no-print" style="margin:12px 0">
+          <label>Modalidad de preparación <select id="detailServingMode" ${recipeEditMode?"disabled":""}>${servingModeOptions(r)}</select></label>
+          <div class="small">${activeMenuSlot?"Solo modifica "+escapeHtml(menuSlotDefs.find(([key])=>key===activeMenuSlot)?.[1]||activeMenuSlot)+" de este día.":"Vista previa; elige la modalidad definitiva desde el menú diario."}</div>
+          ${!canSelectJoint(r)&&!isJointMixRecipe(r)?'<div class="small">Solo individual: raciones o ingredientes no compatibles con una mezcla.</div>':""}
         </div>
         <div class="recipe-edit-toolbar no-print">
           <button type="button" class="btn soft" id="editRecipeBtn">${recipeEditMode?"Editando…":"✏️ Editar receta"}</button>
@@ -2671,6 +2755,7 @@ function renderDetail(){
           })()}
         </div>
         <h2 style="margin-top:22px">Preparación / notas</h2>
+        ${recipeModeParts(r.id)?`<div class="small">Notas de la receta original: para el reparto utiliza las cantidades y la modalidad seleccionadas arriba.</div>`:""}
         <div class="note">${escapeHtml(r.notes)}</div>
       </div>
     </div>
@@ -2726,19 +2811,38 @@ function renderDetail(){
       </div>
     </aside>
   </div>`;
-  document.querySelectorAll(".person-tabs button").forEach(b=>b.onclick=()=>{activePerson=b.dataset.p;recipeEditMode=false;recipeEditDraft=null;renderDetail();});
+  document.querySelectorAll(".person-tabs button").forEach(b=>b.onclick=()=>{
+    activePerson=b.dataset.p;recipeEditMode=false;recipeEditDraft=null;
+    if(activeMenuSlot&&baseRecipeId(currentMenu(activePerson)[activeMenuSlot])!==baseRecipeId(activeRecipe)){
+      activeRecipe=baseRecipeId(activeRecipe);activeMenuSlot=null;activeMenuDate=null;
+    }
+    renderDetail();
+  });
+  const servingSelect=document.getElementById("detailServingMode");
+  if(servingSelect)servingSelect.onchange=()=>{
+    const mode=servingSelect.value;
+    if(activeMenuSlot&&activeMenuDate===state.selectedDate){
+      if(setSlotServingMode(activeMenuSlot,activePerson,mode)){
+        activeRecipe=currentMenu(activePerson)[activeMenuSlot];
+        refreshServingModeViews();
+      }
+    }else if(mode!=="joint"||canSelectJoint(r)){
+      activeRecipe=modeRecipeId(r.id,"preview",mode);
+    }
+    renderDetail();
+  };
   const editBtn=document.getElementById("editRecipeBtn");
   if(editBtn)editBtn.onclick=()=>{if(!recipeEditMode)beginRecipeEdit();};
   document.getElementById("restoreRecipeOriginal")?.addEventListener("click",()=>{
     if(!confirm("¿Restaurar el nombre, preparación e ingredientes originales de esta receta?"))return;
-    restoreRecipeCatalogRecipe(r.id);recipeEditMode=false;recipeEditDraft=null;
+    restoreRecipeCatalogRecipe(baseRecipeId(r.id));recipeEditMode=false;recipeEditDraft=null;
     renderDetail();renderPlanner();renderWeek();renderCards();
     if(document.getElementById("shoppingView").classList.contains("active"))renderShopping();
     pwaToast("Receta original restaurada.");
   });
   document.getElementById("deleteRecipeVariant")?.addEventListener("click",()=>{
     if(!confirm("¿Eliminar esta variante local? También se quitará de los menús donde esté seleccionada."))return;
-    deleteLocalRecipeVariant(r.id);activeRecipe=null;recipeEditMode=false;recipeEditDraft=null;
+    deleteLocalRecipeVariant(baseRecipeId(r.id));activeRecipe=null;activeMenuSlot=null;activeMenuDate=null;recipeEditMode=false;recipeEditDraft=null;
     renderPlanner();renderWeek();renderCards();showView("recipesView");pwaToast("Variante eliminada.");
   });
   bindRecipeEditor();
