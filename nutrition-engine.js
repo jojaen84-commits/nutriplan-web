@@ -49,8 +49,9 @@ function sumNutrition(ingredients,foods){
 function createEngine(input){
   const DATA=input.data,defaultDate=input.dateKey;
   const ensureMenu=pid=>input.menusByPerson?.[pid] || input.menu || {};
-  const recipeLocks=recipeId=>input.locks?.[recipeId]||[];
-  const getRecipeAdjustment=(recipeId,pid)=>input.adjustments?.[recipeId]?.[pid]||{mode:'simple',targetKcal:null,pPct:null,cPct:null,fPct:null};
+  const baseRecipeId=recipeId=>DATA.recipes?.[recipeId]?.base_recipe_id||recipeId;
+  const recipeLocks=recipeId=>input.locks?.[baseRecipeId(recipeId)]||[];
+  const getRecipeAdjustment=(recipeId,pid)=>input.adjustments?.[baseRecipeId(recipeId)]?.[pid]||{mode:'simple',targetKcal:null,pPct:null,cPct:null,fPct:null};
   const goalsForDate=pid=>input.goalsByPerson[pid];
   const recipeScalingGoalsForDate=pid=>input.scalingGoalsByPerson[pid];
   const exactMacroTargetFor=pid=>Boolean(input.exactMacroTargetsByPerson?.[pid]);
@@ -58,6 +59,8 @@ function createEngine(input){
 
 function isJointMixRecipe(recipeOrId){
   const recipe=typeof recipeOrId==="string"?DATA.recipes?.[recipeOrId]:recipeOrId;
+  if(recipe?.serving_mode_override==="individual")return false;
+  if(recipe?.serving_mode_override==="joint")return true;
   return Boolean(recipe && (recipe.mix_mode==="joint" || JOINT_MIX_RECIPE_CODES.has(recipe.code)));
 }
 
@@ -73,7 +76,7 @@ function isFoodLocked(recipeId,foodId){
 function isRecipePortionLocked(recipe,pid){
   if(!recipe)return false;
   if(recipe[`locked_portion_${pid}`])return true;
-  if(recipe.id==="R009")return true; // batido postentreno: proporciones fijas
+  if(baseRecipeId(recipe.id)==="R009")return true; // batido postentreno: proporciones fijas
   return (recipe.tags||[]).some(t=>["RACION_FIJA","BLOQUEADA"].includes(String(t).toUpperCase()));
 }
 
@@ -313,7 +316,7 @@ function dayBalanceFactors(pid,dateKey=defaultDate){
 
 function dayBalanceIngredientFactor(recipeId,foodId,pid,dateKey=defaultDate){
   const recipe=DATA.recipes[recipeId];
-  if(!recipe || !recipeSelectedOnDay(recipeId,dateKey) || isRecipePortionLocked(recipe,pid) || isJointMixRecipe(recipe))return 1;
+  if(!recipe || !recipeSelectedOnDay(recipeId,dateKey,pid) || isRecipePortionLocked(recipe,pid) || isJointMixRecipe(recipe))return 1;
   if(isFoodLocked(recipeId,foodId))return 1;
   const f=dayBalanceFactors(pid,dateKey);
   if(!f.active)return 1;
@@ -330,7 +333,7 @@ function dayBalanceIngredientFactor(recipeId,foodId,pid,dateKey=defaultDate){
 
 function dayBalanceIngredientFactorIgnoringLock(recipeId,foodId,pid,dateKey=defaultDate){
   const recipe=DATA.recipes[recipeId];
-  if(!recipe || !recipeSelectedOnDay(recipeId,dateKey) || isRecipePortionLocked(recipe,pid) || isJointMixRecipe(recipe))return 1;
+  if(!recipe || !recipeSelectedOnDay(recipeId,dateKey,pid) || isRecipePortionLocked(recipe,pid) || isJointMixRecipe(recipe))return 1;
   const f=dayBalanceFactors(pid,dateKey);
   if(!f.active)return 1;
   const role=FOOD_SCALE_ROLE[foodId]||"K";
@@ -504,7 +507,7 @@ function scaledRecipeSummary(recipe,pid,dateKey=defaultDate){
   const t=recipeAdjustedTargets(recipe,pid,dateKey);
   let s={kcal:t.kcal,protein:t.protein,carbs:t.carbs,fat:t.fat};
 
-  if(recipeSelectedOnDay(recipe.id,dateKey) && !isRecipePortionLocked(recipe,pid)){
+  if(recipeSelectedOnDay(recipe.id,dateKey,pid) && !isRecipePortionLocked(recipe,pid)){
     const f=dayBalanceFactors(pid,dateKey);
     if(f.active){
       const p=t.protein*f.protein;
