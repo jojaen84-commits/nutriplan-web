@@ -5125,7 +5125,7 @@ window.NUTRIPLAN_DATA = {
     "R049": {
       "id": "R049",
       "code": "REC-049",
-      "version": "1.1",
+      "version": "1.2",
       "name": "Carrilladas al vino con patatas al microondas",
       "type": "COMIDA",
       "types": [
@@ -5145,29 +5145,29 @@ window.NUTRIPLAN_DATA = {
         "COCINA_COMPARTIDA",
         "REPARTO_PORCENTUAL"
       ],
-      "notes": "RECETA CONJUNTA PARA DOS PERSONAS Y REPARTO PORCENTUAL. Preparar una sola cantidad total de carrilladas al vino Hacendado con salsa y patatas al microondas, y repartir el mismo porcentaje de cada componente ya cocinado entre las dos personas. Los tres ingredientes (carrilladas, patatas y aceite) son variables: Nutriplan ajusta la cantidad total de carrilladas según proteína, patatas según hidratos y aceite según grasas; no hay cantidades fijas ni hay que usar el envase entero de 700 g. Los porcentajes de Jorge y Eva que muestra la app se aplican por separado al peso final de las carrilladas CON salsa y al peso final de las patatas, para que la composición sea proporcional sin tener que mezclar ambos alimentos. INGREDIENTES BASE DE TODO EL LOTE (antes de ajustes): 500 g de carrilladas con salsa, 520 g de patata pesada pelada en crudo y 4 g de aceite de oliva. Las cantidades reales del día son las de «Ingredientes · receta conjunta», no las cifras base. PREPARACIÓN: 1) Pelar y pesar en crudo toda la patata indicada para los dos; cortarla en rodajas o dados parecidos. 2) Añadir el aceite indicado, mezclar en recipiente apto para microondas con tapa ventilada y cocinar aproximadamente 7–12 minutos a potencia alta, removiendo a mitad, hasta que esté tierna (ajustar al peso y la potencia). 3) Calentar las carrilladas con TODA su salsa correspondiente a la cantidad pesada. Según el envase, en cazuela a fuego bajo durante unos 15 min removiendo; alternativamente horno a 180 ºC durante 25 min o air fryer a 180 ºC durante 20 min. Al recalentar una cantidad menor, ajustar el tiempo hasta que quede bien caliente por dentro. 4) Pesar las carrilladas ya calientes con su salsa, y por separado las patatas ya cocinadas. 5) Repartir de CADA componente el porcentaje para Jorge y Eva mostrado por Nutriplan. Ejemplo: si el reparto es 56 % / 44 %, servir el 56 % de las carrilladas con salsa y el 56 % de las patatas a Jorge, y el resto a Eva. No es necesario mezclarlo todo en una sola fuente. Se puede activar manualmente «Fijo» en cualquier ingrediente, pero todos comienzan desbloqueados. No añadir sal de entrada: el preparado tiene 1,3 g de sal por 100 g. Conservar refrigerado y consumir dentro de 48 horas tras abrir el envase según la etiqueta. Contiene sulfitos.",
+      "notes": "RECETA CONJUNTA PARA DOS PERSONAS Y REPARTO PORCENTUAL. Preparar una sola cantidad total de carrilladas al vino Hacendado con salsa y patatas al microondas, y repartir el mismo porcentaje de cada componente ya cocinado entre las dos personas. Usar siempre el envase entero de carrilladas (700 g, incluida la salsa), cantidad fija para el lote de dos personas. Nutriplan ajusta las patatas según hidratos y el aceite según grasas. Los porcentajes de Jorge y Eva que muestra la app se aplican por separado al peso final de las carrilladas CON salsa y al peso final de las patatas, para que la composición sea proporcional sin tener que mezclar ambos alimentos. INGREDIENTES BASE DE TODO EL LOTE (antes de ajustes): 700 g de carrilladas con salsa, 520 g de patata pesada pelada en crudo y 4 g de aceite de oliva. Las cantidades reales del día son las de «Ingredientes · receta conjunta», no las cifras base. PREPARACIÓN: 1) Pelar y pesar en crudo toda la patata indicada para los dos; cortarla en rodajas o dados parecidos. 2) Añadir el aceite indicado, mezclar en recipiente apto para microondas con tapa ventilada y cocinar aproximadamente 7–12 minutos a potencia alta, removiendo a mitad, hasta que esté tierna (ajustar al peso y la potencia). 3) Calentar todo el envase de carrilladas con TODA su salsa. Según el envase, en cazuela a fuego bajo durante unos 15 min removiendo; alternativamente horno a 180 ºC durante 25 min o air fryer a 180 ºC durante 20 min. 4) Pesar las carrilladas ya calientes con su salsa, y por separado las patatas ya cocinadas. 5) Repartir de CADA componente el porcentaje para Jorge y Eva mostrado por Nutriplan. Ejemplo: si el reparto es 56 % / 44 %, servir el 56 % de las carrilladas con salsa y el 56 % de las patatas a Jorge, y el resto a Eva. No es necesario mezclarlo todo en una sola fuente. Las carrilladas permanecen fijas; las patatas y el aceite son variables y pueden fijarse manualmente. No añadir sal de entrada: el preparado tiene 1,3 g de sal por 100 g. Conservar refrigerado y consumir dentro de 48 horas tras abrir el envase según la etiqueta. Contiene sulfitos.",
       "image": null,
       "image_status": "PENDIENTE",
       "summary": {
         "P01": {
-          "kcal": 593.4,
-          "protein": 45.2,
-          "carbs": 56.04,
-          "fat": 21.900000000000002,
-          "p_pct": 0.3003022954522805,
-          "c_pct": 0.37232169551207517,
-          "f_pct": 0.3273760090356443,
-          "goal_pct": 0.3043076923076923
+          "kcal": 731.1600000000001,
+          "protein": 60.88,
+          "carbs": 58.056,
+          "fat": 29.740000000000002,
+          "p_pct": 0.3275742395790176,
+          "c_pct": 0.31237927156700795,
+          "f_pct": 0.36004648885397444,
+          "goal_pct": 0.3749538461538462
         },
         "P02": {
-          "kcal": 458,
-          "protein": 35.2,
-          "carbs": 41.36,
-          "fat": 17.62,
-          "p_pct": 0.30291295555268705,
-          "c_pct": 0.35592272277440723,
-          "f_pct": 0.3411643216729056,
-          "goal_pct": 0.3271428571428571
+          "kcal": 566.24,
+          "protein": 47.519999999999996,
+          "carbs": 42.943999999999996,
+          "fat": 23.779999999999998,
+          "p_pct": 0.3300710569636519,
+          "c_pct": 0.29828643666344834,
+          "f_pct": 0.3716425063728997,
+          "goal_pct": 0.40445714285714285
         }
       },
       "portions": {
@@ -5175,8 +5175,8 @@ window.NUTRIPLAN_DATA = {
           {
             "food_id": "A078",
             "food": "Carrilladas de cerdo al vino Hacendado (con salsa)",
-            "grams": 280,
-            "note": "Peso de carrilladas preparadas con salsa; cantidad variable, no se obliga a usar los 700 g del envase.",
+            "grams": 392,
+            "note": "Parte de referencia del envase fijo de 700 g con salsa; en modo conjunto se reparte según el porcentaje calculado.",
             "state": "producto"
           },
           {
@@ -5198,8 +5198,8 @@ window.NUTRIPLAN_DATA = {
           {
             "food_id": "A078",
             "food": "Carrilladas de cerdo al vino Hacendado (con salsa)",
-            "grams": 220,
-            "note": "Peso de carrilladas preparadas con salsa; cantidad variable, no se obliga a usar los 700 g del envase.",
+            "grams": 308,
+            "note": "Parte de referencia del envase fijo de 700 g con salsa; en modo conjunto se reparte según el porcentaje calculado.",
             "state": "producto"
           },
           {
@@ -5218,8 +5218,12 @@ window.NUTRIPLAN_DATA = {
           }
         ]
       },
-      "locked_food_ids": [],
-      "hard_locked_food_ids": [],
+      "locked_food_ids": [
+        "A078"
+      ],
+      "hard_locked_food_ids": [
+        "A078"
+      ],
       "calculation_mode": "INGREDIENT_SUM",
       "mix_mode": "joint",
       "joint_serving_mode": "components"
@@ -6141,5 +6145,5 @@ window.NUTRIPLAN_DATA = {
       }
     }
   },
-  "version": "5.17 REC-048: comida conjunta y cena individual"
+  "version": "5.18 REC-049 envase completo fijo"
 };
