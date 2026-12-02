@@ -13,17 +13,42 @@ const BASE_RECIPES = JSON.parse(JSON.stringify(DATA.recipes));
  // Una selección puede tener su propio modo por hueco del menú sin duplicar el catálogo.
  // Los identificadores virtuales guardan receta, hueco y modalidad en el estado existente.
 function recipeModeParts(id){
-  const m=typeof id==="string" && /^([A-Za-z0-9_-]+)~(desayuno|desayunoTrabajo|comida|postreFruta|merienda|cena|suplementacion|preview)~(joint|individual)$/.exec(id);
-  return m?{base:m[1],slot:m[2],mode:m[3]}:null;
+  const m=typeof id==="string" && /^([A-Za-z0-9_-]+)~(desayuno|desayunoTrabajo|comida|postreFruta|merienda|cena|suplementacion|preview)~(joint|individual)(~half)?$/.exec(id);
+  return m && (!m[4]||m[1]==="R049")?{base:m[1],slot:m[2],mode:m[3],half:Boolean(m[4])}:null;
 }
 function baseRecipeId(id){return recipeModeParts(id)?.base||id;}
-function modeRecipeId(id,slot,mode){return baseRecipeId(id)+"~"+slot+"~"+mode;}
+function modeRecipeId(id,slot,mode,half=recipeModeParts(id)?.half||false){return baseRecipeId(id)+"~"+slot+"~"+mode+(baseRecipeId(id)==="R049"&&half?"~half":"");}
+function packOptions(r){return `<option value="full" ${!recipeModeParts(r.id)?.half?"selected":""}>Envase entero · 700 g</option><option value="half" ${recipeModeParts(r.id)?.half?"selected":""}>Medio envase · 350 g</option>`;}
+function setSlotPack(slot,pid,half){
+  const menu=currentMenu(pid),other=currentMenu(pid==="P01"?"P02":"P01"),rid=menu[slot],r=DATA.recipes[rid];
+  if(baseRecipeId(rid)!=="R049"||!r)return false;
+  const mode=isJointMixRecipe(r)?"joint":"individual";
+  menu[slot]=modeRecipeId(rid,slot,mode,half);
+  if(mode==="joint")other[slot]=menu[slot];
+  else if(baseRecipeId(other[slot])==="R049")other[slot]=modeRecipeId(other[slot],slot,isJointMixRecipe(other[slot])?"joint":"individual",half);
+  save();return true;
+}
 DATA.recipes=new Proxy(DATA.recipes,{
   get(target,key,receiver){
     const parts=recipeModeParts(key);
     if(!parts)return Reflect.get(target,key,receiver);
     const base=target[parts.base];
-    return base?{...base,id:key,base_recipe_id:parts.base,serving_mode_override:parts.mode,mix_mode:parts.mode}:undefined;
+    if(!base)return undefined;
+    const result={...base,id:key,base_recipe_id:parts.base,serving_mode_override:parts.mode,mix_mode:parts.mode};
+    if(parts.half){
+      result.portions={...base.portions};result.summary={...base.summary};
+      for(const pid of ["P01","P02"]){
+        const source=base.portions[pid]||[],removed=source.filter(x=>x.food_id==="A078").reduce((sum,x)=>sum+Number(x.grams)/2,0);
+        result.portions[pid]=source.map(x=>x.food_id==="A078"?{...x,grams:Number(x.grams)/2}:x);
+        const summary={...base.summary[pid]},nutrition=DATA.foods.A078.nutrition_100;
+        for(const k of ["kcal","protein","carbs","fat"])summary[k]-=removed*nutrition[k]/100;
+        const me=4*summary.protein+4*summary.carbs+9*summary.fat;
+        summary.p_pct=4*summary.protein/me;summary.c_pct=4*summary.carbs/me;summary.f_pct=9*summary.fat/me;
+        summary.goal_pct=summary.kcal/DATA.profiles[pid].kcal;
+        result.summary[pid]=summary;
+      }
+    }
+    return result;
   }
 });
 function canSelectJoint(r){
@@ -1510,6 +1535,7 @@ function renderPlanner(){
           ${fmt(sr.kcal)} kcal · <b>${escapeHtml(DATA.recipes[rid].code||rid)}</b>
           · <button type="button" class="btn soft" style="padding:4px 7px;font-size:11px" onclick="openRecipe('${rid}','${key}','${pid}')">Ver cantidades</button>
           <label style="display:block;margin-top:6px">Modalidad <select aria-label="Modalidad de ${label}" data-serving-slot="${key}" data-serving-pid="${pid}">${servingModeOptions(DATA.recipes[rid])}</select></label>
+          ${baseRecipeId(rid)==="R049"?`<label style="display:block;margin-top:6px">Cantidad de carrilladas <select data-pack-slot="${key}" data-pack-pid="${pid}">${packOptions(DATA.recipes[rid])}</select></label>`:""}
           ${!canSelectJoint(DATA.recipes[rid])&&!isJointMixRecipe(DATA.recipes[rid])?'<div class="small">Solo individual: raciones o ingredientes no compatibles con una mezcla.</div>':""}
         </div>`;
       })() : "";
@@ -1543,7 +1569,7 @@ function renderPlanner(){
       const selected=sel.value;
       const otherSelected=otherMenu[slot]||"";
       const next=selected===baseRecipeId(previous)?previous:
-        (selected&&selected===baseRecipeId(otherSelected)&&recipeModeParts(otherSelected)?.mode==="individual"?modeRecipeId(selected,slot,"individual"):
+        (selected&&selected===baseRecipeId(otherSelected)&&recipeModeParts(otherSelected)?.mode==="individual"?modeRecipeId(otherSelected,slot,"individual"):
         (selected==="R048"&&slot==="cena"?modeRecipeId(selected,slot,"individual"):selected));
       dayMenu[slot]=next;
 
@@ -1572,6 +1598,9 @@ function renderPlanner(){
       refreshServingModeViews();
       if(activeRecipe)renderDetail();
     };
+  });
+  el.querySelectorAll("select[data-pack-slot][data-pack-pid]").forEach(sel=>sel.onchange=()=>{
+    setSlotPack(sel.dataset.packSlot,sel.dataset.packPid,sel.value==="half");refreshServingModeViews();if(activeRecipe)renderDetail();
   });
   renderCoffeePanel();
   renderTotals();
@@ -2719,6 +2748,7 @@ function renderDetail(){
         </div>
         <div class="note no-print" style="margin:12px 0">
           <label>Modalidad de preparación <select id="detailServingMode" ${recipeEditMode?"disabled":""}>${servingModeOptions(r)}</select></label>
+          ${baseRecipeId(r.id)==="R049"?`<label style="display:block;margin-top:6px">Cantidad de carrilladas <select id="detailPack" ${recipeEditMode?"disabled":""}>${packOptions(r)}</select></label>`:""}
           <div class="small">${activeMenuSlot?"Solo modifica "+escapeHtml(menuSlotDefs.find(([key])=>key===activeMenuSlot)?.[1]||activeMenuSlot)+" de este día.":"Vista previa; elige la modalidad definitiva desde el menú diario."}</div>
           ${!canSelectJoint(r)&&!isJointMixRecipe(r)?'<div class="small">Solo individual: raciones o ingredientes no compatibles con una mezcla.</div>':""}
         </div>
@@ -2829,6 +2859,14 @@ function renderDetail(){
     }else if(mode!=="joint"||canSelectJoint(r)){
       activeRecipe=modeRecipeId(r.id,"preview",mode);
     }
+    renderDetail();
+  };
+  const packSelect=document.getElementById("detailPack");
+  if(packSelect)packSelect.onchange=()=>{
+    const half=packSelect.value==="half";
+    if(activeMenuSlot&&activeMenuDate===state.selectedDate){
+      if(setSlotPack(activeMenuSlot,activePerson,half)){activeRecipe=currentMenu(activePerson)[activeMenuSlot];refreshServingModeViews();}
+    }else activeRecipe=modeRecipeId(r.id,"preview",isJointMixRecipe(r)?"joint":"individual",half);
     renderDetail();
   };
   const editBtn=document.getElementById("editRecipeBtn");
